@@ -11,7 +11,16 @@ export type { ChildModelRegistry }
  */
 export function resolveMemoryModelRegistry(eventContext: unknown): ChildModelRegistry | undefined {
   if (!isRecord(eventContext)) return undefined
-  const registry = eventContext.modelRegistry
+  let registry: unknown
+  try {
+    registry = eventContext.modelRegistry
+  } catch (error) {
+    // senpi's modelRegistry getter asserts the runner is active: after dispose (print-mode quit),
+    // session replacement, or runtime reload it throws the stale-ctx guard. A launch probing a
+    // retired ctx must read as "no registry", not throw into the reflection launch.
+    if (!isStaleExtensionContextError(error)) throw error
+    return undefined
+  }
   return isModelRegistry(registry) ? registry : undefined
 }
 
@@ -21,4 +30,14 @@ function isModelRegistry(value: unknown): value is ChildModelRegistry {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+const STALE_EXTENSION_CONTEXT_PREFIXES = [
+  "This extension ctx is stale after session replacement or reload.",
+  "stale extension generation after reload",
+] as const
+
+function isStaleExtensionContextError(error: unknown): boolean {
+  return error instanceof Error
+    && STALE_EXTENSION_CONTEXT_PREFIXES.some((prefix) => error.message.startsWith(prefix))
 }

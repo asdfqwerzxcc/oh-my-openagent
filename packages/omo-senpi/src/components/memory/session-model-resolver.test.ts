@@ -33,3 +33,19 @@ describe("resolveMemorySessionModel", () => {
     })
   })
 })
+
+const STALE = "This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload()."
+
+describe("resolveMemorySessionModel against a retired ctx", () => {
+  test("#given the model getter retired by dispose #when resolved at launch #then undefined, never a stale throw; foreign getter errors propagate", () => {
+    // given: the senpi model getter asserts active and throws stale once retired
+    const ctx = { get model(): never { throw new Error(STALE) } }
+
+    // when / then: launch sees "no session model", not a failed launch
+    expect(resolveMemorySessionModel(ctx)).toBeUndefined()
+
+    // and: a foreign getter failure is a real failure, not a retirement
+    const broken = { get model(): never { throw new Error("disk full") } }
+    expect(() => resolveMemorySessionModel(broken)).toThrow("disk full")
+  })
+})

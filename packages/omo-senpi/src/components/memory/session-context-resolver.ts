@@ -2,7 +2,15 @@ export function resolveParentContextTokens(eventContext: unknown): number | unde
   if (!isRecord(eventContext)) return undefined
   const getter = eventContext.getContextUsage
   if (typeof getter !== "function") return undefined
-  const usage = Reflect.apply(getter, eventContext, [])
+  let usage: unknown
+  try {
+    usage = Reflect.apply(getter, eventContext, [])
+  } catch (error) {
+    // A launch probing a ctx retired by dispose/replacement/reload reads as "unknown",
+    // never as a failed launch; foreign failures still propagate.
+    if (!isStaleExtensionContextError(error)) throw error
+    return undefined
+  }
   if (!isRecord(usage)) return undefined
   const tokens = usage.tokens
   return typeof tokens === "number" && tokens > 0 ? tokens : undefined
@@ -14,7 +22,13 @@ export function resolveParentContextTokens(eventContext: unknown): number | unde
 // hitting it. Anything we cannot observe is reported as not cacheable rather than assumed.
 export function resolveParentCacheReusable(eventContext: unknown): boolean {
   if (!isRecord(eventContext)) return false
-  const manager = eventContext.sessionManager
+  let manager: unknown
+  try {
+    manager = eventContext.sessionManager
+  } catch (error) {
+    if (!isStaleExtensionContextError(error)) throw error
+    return false
+  }
   if (!isRecord(manager)) return false
   const getter = manager.getUsageTotals
   if (typeof getter !== "function") return false
@@ -26,7 +40,13 @@ export function resolveParentCacheReusable(eventContext: unknown): boolean {
 
 export function resolveParentSessionFile(eventContext: unknown): string | undefined {
   if (!isRecord(eventContext)) return undefined
-  const manager = eventContext.sessionManager
+  let manager: unknown
+  try {
+    manager = eventContext.sessionManager
+  } catch (error) {
+    if (!isStaleExtensionContextError(error)) throw error
+    return undefined
+  }
   if (!isRecord(manager)) return undefined
   const getter = manager.getSessionFile
   if (typeof getter !== "function") return undefined
@@ -36,4 +56,14 @@ export function resolveParentSessionFile(eventContext: unknown): string | undefi
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+const STALE_EXTENSION_CONTEXT_PREFIXES = [
+  "This extension ctx is stale after session replacement or reload.",
+  "stale extension generation after reload",
+] as const
+
+function isStaleExtensionContextError(error: unknown): boolean {
+  return error instanceof Error
+    && STALE_EXTENSION_CONTEXT_PREFIXES.some((prefix) => error.message.startsWith(prefix))
 }

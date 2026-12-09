@@ -1,3 +1,13 @@
+## 2026-12-09 — Treat a retired ctx as no launch input, not a failed reflection launch
+
+**What changed:** `model-registry-resolver.ts`, `session-model-resolver.ts`, and `session-context-resolver.ts` (in `packages/omo-senpi/src/components/memory/`) now catch senpi's stale-extension-context guard when probing the captured launch ctx: a retired ctx resolves as no registry / no session model / unknown parent numbers, while any foreign getter error still propagates. Regression tests in the three matching `.test.ts` files cover the retired-ctx probe.
+
+**Why:** A print-mode reviewer session ends when its provider stops (account limit); senpi disposes the runtime (reason `quit`), awaits shutdown handlers, then invalidates the runner — after which every ctx getter throws the stale guard. Reflection runnables that launched before invalidation probed the captured ctx and died as `memory reflection launch failed` with that guard message, three background reviews in a row. senpi's throw is its documented contract (asserted by senpi's own stale-context regression test); the extension probing a retired ctx is the defect. The next session's bind/reconcile relaunches pending work, so treating retirement as "no input" loses nothing.
+
+**Why an extension could not handle it:** This is extension code — the guard belongs exactly here, at the probes that read the captured ctx. No senpi engine change is needed or appropriate: senpi must keep throwing on retired-ctx use so other extensions cannot silently act on a dead session.
+
+**Expected merge conflict zones:** The three resolver files and their tests in `packages/omo-senpi/src/components/memory/`; the stale-prefix set is duplicated per file following the existing pattern in `bind-reconcile-log.ts` / `wiring-reflection-live.ts`, so a shared-helper refactor would touch the same files.
+
 ## 2026-09-13 — Project persisted reflection reports into TUI and RPC
 
 Recap projection requires an explicit positive outcome attempt matching the
